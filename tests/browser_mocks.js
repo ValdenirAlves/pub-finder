@@ -1,4 +1,25 @@
 const requests = [], markers = [], watches = new Map(), timers = new Map();
+const browserFetch = window.fetch.bind(window);
+const installMedia = new EventTarget();
+installMedia.matches = false;
+let connected = true;
+Object.defineProperty(navigator, "onLine", { get: () => connected });
+const browserMatchMedia = window.matchMedia.bind(window);
+window.matchMedia = (query) => query === "(display-mode: standalone)" ? installMedia : browserMatchMedia(query);
+window.addEventListener("beforeinstallprompt", (event) => {
+    if (event.isTrusted) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+}, { capture: true });
+
+const seedCaches = Promise.all([caches.open("pubfinder-obsolete"), caches.open("other-app-test")]);
+const registerWorker = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+navigator.serviceWorker.register = async (...args) => {
+    await seedCaches;
+    return registerWorker(...args);
+};
+
 let geo, geoFail, ready, view, circle, info, clock = 0, hidden = false, id = 100000;
 const realTimeout = window.setTimeout, realClear = window.clearTimeout;
 Object.defineProperty(performance, "now", {value:()=>clock});

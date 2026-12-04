@@ -32,6 +32,8 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
     let areaTimer = null;
     let areaCandidate = null;
     let pending = null;
+    let online = navigator.onLine;
+    let interruptedSearch = null;
     let failedSearch = null;
     let selectedButton = null;
     const buttons = new Map();
@@ -92,6 +94,8 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
         list.setAttribute("aria-busy", String(pending !== null));
     }
 
+    retry.disabled = !online;
+
     function clearFeedback() {
         failedSearch = null;
         retry.hidden = true;
@@ -107,7 +111,7 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
     function refreshAfterMovement() {
         clearTimeout(scheduledSearch);
         scheduledSearch = null;
-        if (mode !== "location" || pending || !liveCoordinates || !lastSuccessfulLocation
+        if (!online || mode !== "location" || pending || !liveCoordinates || !lastSuccessfulLocation
             || liveCoordinates.accuracy > maximumLiveAccuracyMeters
             || haversineDistance(lastSuccessfulLocation, liveCoordinates) < minimumMovementMeters) {
             return;
@@ -137,7 +141,7 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
     function refreshMapArea() {
         clearTimeout(areaTimer);
         areaTimer = null;
-        if (!areaCandidate || pending) {
+        if (!online || !areaCandidate || pending) {
             return;
         }
         const { center, origin, readyAt } = areaCandidate;
@@ -151,10 +155,13 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
             return;
         }
         cancelMapMovement();
-        search("area", center);
+        search("area", center, origin);
     }
 
     function moveMap(center, origin) {
+        if (interruptedSearch?.source === "area") {
+            interruptedSearch = null;
+        }
         if (pending?.source === "area"
             && haversineDistance(pending.coordinates, center) >= minimumAreaMovementMeters) {
             abortPending();
@@ -189,7 +196,7 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
         }
     }
 
-    async function search(source, searchCenter = coordinates) {
+    async function search(source, searchCenter = coordinates, areaOrigin) {
         if (!searchCenter) {
             return;
         }
@@ -197,8 +204,12 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
         if (pending) {
             return;
         }
+        if (!online) {
+            interruptedSearch = { source, coordinates: searchCenter, areaOrigin };
+            return;
+        }
         const controller = new AbortController();
-        const request = { controller, coordinates: searchCenter, source };
+        const request = { controller, coordinates: searchCenter, source, areaOrigin };
         pending = request;
         const isArea = source === "area";
         const fitMap = source === "initial";
@@ -259,9 +270,9 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
         if (!failedSearch || pending) {
             return;
         }
-        const { source, coordinates: failedCenter } = failedSearch;
+        const { source, coordinates: failedCenter, areaOrigin } = failedSearch;
         cancelMapMovement();
-        search(source, source === "area" ? failedCenter : coordinates);
+        search(source, source === "area" ? failedCenter : coordinates, areaOrigin);
     });
 
     return {
@@ -270,6 +281,39 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
         cancelMapMovement,
         restoreLocation,
         isExploringArea: () => mode === "area",
+        setOnline(value) {
+            if (online === value) {
+                return;
+            }
+            online = value;
+            retry.disabled = !online;
+            if (!online) {
+                if (pending) {
+                    interruptedSearch = pending;
+                    abortPending();
+                }
+                refreshMapArea();
+                refreshAfterMovement();
+                return;
+            }
+
+            const interrupted = interruptedSearch;
+            interruptedSearch = null;
+            if (mode === "area") {
+                if (!areaCandidate && interrupted?.source === "area") {
+                    areaCandidate = {
+                        center: interrupted.coordinates,
+                        origin: interrupted.areaOrigin,
+                        readyAt: performance.now(),
+                    };
+                }
+                refreshMapArea();
+            } else if (interrupted && interrupted.source !== "area" && interrupted.source !== "automatic") {
+                search(interrupted.source);
+            } else {
+                refreshAfterMovement();
+            }
+        },
         setLocation(location) {
             coordinates = location;
             if (mode === "location") {

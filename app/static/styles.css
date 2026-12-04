@@ -17,7 +17,10 @@ body {
 main {
     max-width: 90rem;
     margin-inline: auto;
-    padding: 0.65rem 0.5rem 1.5rem;
+    padding: max(0.65rem, env(safe-area-inset-top))
+        max(0.5rem, env(safe-area-inset-right))
+        max(1.5rem, env(safe-area-inset-bottom))
+        max(0.5rem, env(safe-area-inset-left));
 }
 
 .app-header {
@@ -53,6 +56,45 @@ h1 {
     margin: 0;
     color: var(--gold);
     font: italic 1rem Georgia, serif;
+}
+
+.pwa-actions {
+    position: relative;
+    margin-inline-start: auto;
+    color: var(--gold);
+    text-align: end;
+}
+
+#install-app,
+#ios-install summary {
+    min-height: 2.75rem;
+    padding: 0.35rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+#ios-install summary {
+    align-content: center;
+}
+
+#ios-install p {
+    position: absolute;
+    z-index: 2;
+    inset-inline-end: 0;
+    width: 12rem;
+    margin: 0;
+    padding: 0.65rem;
+    border-radius: 0.5rem;
+    background: var(--panel);
+    color: var(--cream);
+    text-align: start;
+}
+
+.offline-retry {
+    color: var(--gold);
 }
 
 .discovery-layout {
@@ -308,7 +350,8 @@ h1 {
 
 @media (min-width: 52rem) {
     main {
-        padding-inline: clamp(0.75rem, 3vw, 2rem);
+        padding-inline: max(clamp(0.75rem, 3vw, 2rem), env(safe-area-inset-left))
+            max(clamp(0.75rem, 3vw, 2rem), env(safe-area-inset-right));
     }
 
     .discovery-layout {

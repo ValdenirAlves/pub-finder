@@ -34,6 +34,7 @@ app/
     distance.py           Haversine distance calculation
   templates/              Jinja2 templates
   static/                 CSS and browser JavaScript
+  pwa/                    Web App Manifest and root-scoped service worker
 tests/                    Route tests, mocked provider calls, and browser simulations
 ```
 
@@ -152,10 +153,58 @@ can consume Google API quota. Automated tests use HTTPX mock transports.
   the same, and use HTTPS outside local loopback development.
 - Results depend on Google Places coverage and are limited to 20 per search.
   Ordering uses straight-line distance. The app has no opening-hours or
-  ratings filters, offline mode, or installable PWA.
+  ratings filters.
 - The Maps browser key is visible to users of the page and requires website
   and API restrictions. The separate Places key stays on the server. Manual
   searches with live credentials can consume Google quota.
+
+## Install the app
+
+Open the site over HTTPS. For local testing on the same device, use
+`http://localhost:8000/` or `http://127.0.0.1:8000/`. A plain HTTP LAN
+address is insufficient for service workers and geolocation on a phone.
+
+- **Android:** In Chrome, select **Install app** when offered, or use the
+  browser menu's **Add to Home screen** or **Install app** entry.
+- **iOS:** In Safari, tap **Share**, then **Add to Home Screen**. Enable
+  **Open as Web App** when Safari offers the option. Launch from the Home
+  Screen to open in standalone mode.
+- **Desktop:** In Chrome or Edge, use **Install app** in the header when
+  available, or look for the installation option in the address bar or
+  browser menu. Browser support and install eligibility can vary.
+
+## PWA architecture and offline behaviour
+
+`/manifest.webmanifest` defines the app identity, scope, standalone display,
+theme and icons. `app/static/pwa.js` handles optional installation UI and
+registers `/service-worker.js` for the whole site. The service worker
+precaches a versioned allowlist of public CSS, JavaScript, icons and the
+static offline page. Activation removes obsolete PubFinder caches. An update
+normally waits for existing tabs and app windows to close before activating.
+Increment the cache version whenever a precached asset changes.
+
+Navigations try the network first and show the offline page if the request
+fails. Dynamic HTML, API responses, Google assets, user coordinates and pub
+results are excluded from the application cache. An already open page can
+keep showing the list in memory while offline. Discovery pauses, and an
+interrupted or queued search can resume when connectivity returns. A fresh
+offline launch needs one prior successful online visit so the worker and
+fallback are in place. Offline maps and offline pub discovery are unavailable.
+
+### Test or troubleshoot the PWA
+
+1. In Chrome DevTools, open **Application** and inspect **Manifest** for icon
+   and installability diagnostics. Under **Service Workers**, check the
+   worker is activated and controls the root scope. Reload once if needed.
+2. Inspect **Cache Storage**. The PubFinder cache should contain only the
+   allowlisted public assets. While the app is open, switch DevTools to
+   **Offline**, pan the map, and confirm the offline indicator and lack of
+   new searches. Reload to see the offline fallback, then go online and
+   select **Try again**.
+3. During development, use **Update on reload** or **Update** under **Service
+   Workers** to check for changes. For a clean test, unregister the worker
+   and clear **Cache Storage** for this origin, then reload online. Clearing
+   all site data may also reset site preferences.
 
 ## Run tests
 
