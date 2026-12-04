@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-IE">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PubFinder Ireland</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
+    <script type="module" src="{{ url_for('static', path='/home.js') }}"></script>
+</head>
+<body>
+    <main>
+        <header class="app-header">
+            <span class="brand-icon" aria-hidden="true">🍺</span>
+            <div>
+                <h1>PubFinder Ireland</h1>
+                <p class="tagline">Find your next pint.</p>
+            </div>
+        </header>
+        <div class="discovery-layout">
+            <section class="map-panel" aria-label="Google Map">
+                <p id="map-status" role="status" aria-atomic="true">{% if not maps_key %}The map is unavailable.{% endif %}</p>
+                {% if maps_key %}
+                    <div id="map" data-api-key="{{ maps_key }}" data-map-id="{{ maps_id }}" hidden></div>
+                    <button type="button" id="recenter-map" aria-label="Recenter on my location" title="Recenter on my location" hidden>
+                        <span class="location-icon" aria-hidden="true"></span>
+                    </button>
+                {% endif %}
+                <noscript><p>Enable JavaScript to discover pubs.</p></noscript>
+            </section>
+            <section class="pub-results" aria-labelledby="pub-heading">
+                <header>
+                    <h2 id="pub-heading">Pubs in this area</h2>
+                    <span id="results-attribution" class="maps-attribution" translate="no" hidden>Google Maps</span>
+                </header>
+                <p id="pub-count" role="status" aria-atomic="true"></p>
+                <div class="search-feedback">
+                    <p id="search-status" role="status" aria-atomic="true"></p>
+                    <button type="button" id="retry-search" hidden>Retry search</button>
+                </div>
+                <ol id="pub-list" class="pub-list"></ol>
+            </section>
+        </div>
+    </main>
+</body>
+</html>
