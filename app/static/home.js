@@ -137,6 +137,9 @@ const syncTrackingVisibility = () => tracking.setVisible(!document.hidden);
 document.addEventListener("visibilitychange", syncTrackingVisibility);
 window.addEventListener("pageshow", syncTrackingVisibility);
 window.addEventListener("pagehide", () => tracking.setVisible(false));
+const syncConnectivity = () => discovery.setOnline(navigator.onLine);
+window.addEventListener("online", syncConnectivity);
+window.addEventListener("offline", syncConnectivity);
 recenterButton?.addEventListener("click", () => {
     mapView?.recenter(currentCoordinates);
     discovery.restoreLocation();

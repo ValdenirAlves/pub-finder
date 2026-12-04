@@ -68,6 +68,16 @@ A mobile-first web application that automatically discovers nearby pubs using br
 - Keep map-area discovery always on and start live GPS tracking automatically
   when permission allows. Use the fixed 5 km radius for all frontend searches
   while preserving the backend API's radius parameter.
+- Preserve the approved compact header, map-first mobile layout, desktop
+  sidebar, card styling, map markers and controls. Keep PWA installation
+  and offline indicators discreet.
+- Keep PWA routes in `app/routers/pwa.py`, the manifest and worker in
+  `app/pwa/`, and browser registration in `app/static/pwa.js`.
+- Precache only explicitly allowlisted public styles, scripts, icons and
+  the offline page. Bump the PubFinder cache version when these assets
+  change, and remove only obsolete PubFinder caches. Keep dynamic pages
+  network-first and exclude API requests, credentials, locations, Google
+  results, third-party resources and non-GET requests from the cache.
 - Use absolute `app.*` imports and add `__init__.py` to Python packages. Routers
   may depend on services and schemas. Services must not import routers or
   `app/main.py`.

@@ -2,10 +2,15 @@
 <html lang="en-IE">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0d3025">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <title>PubFinder Ireland</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
     <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
     <script type="module" src="{{ url_for('static', path='/home.js') }}"></script>
+    <script type="module" src="{{ url_for('static', path='/pwa.js') }}"></script>
 </head>
 <body>
     <main>
@@ -14,6 +19,14 @@
             <div>
                 <h1>PubFinder Ireland</h1>
                 <p class="tagline">Find your next pint.</p>
+            </div>
+            <div class="pwa-actions">
+                <span id="offline-status" role="status"></span>
+                <button id="install-app" type="button" hidden>Install app</button>
+                <details id="ios-install" hidden>
+                    <summary>Install on iOS</summary>
+                    <p>In Safari, tap Share, then Add to Home Screen.</p>
+                </details>
             </div>
         </header>
         <div class="discovery-layout">

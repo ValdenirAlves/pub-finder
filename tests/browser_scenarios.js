@@ -103,5 +103,49 @@ try {
     pan(53.68);await advance(5000);await success([]);
     equal(0,cards().length,"empty result clears list");
     assert(status().includes("No pubs found"),"accessible empty message");
+
+    pan(53.78);
+    await advance(5000);
+    await success([pub]);
+    const beforeOffline = requests.length;
+    connected = false;
+    window.dispatchEvent(new Event("offline"));
+    equal("Offline", get("offline-status").textContent, "discreet offline status");
+    pan(53.88);
+    await advance(5000);
+    expectCount(beforeOffline, "offline pan does not request");
+    equal(1, cards().length, "offline preserves cards");
+    connected = true;
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("online"));
+    await tick();
+    expectCount(beforeOffline + 1, "reconnection resumes queued map search once");
+    equal("53.88", latest().query.get("lat"), "reconnection uses most recent map area");
+    equal("", get("offline-status").textContent, "online clears offline status");
+    await success([pub]);
+
+    pan(53.98);
+    await advance(5000);
+    const interrupted = latest();
+    const beforeResume = requests.length;
+    connected = false;
+    window.dispatchEvent(new Event("offline"));
+    assert(interrupted.options.signal.aborted, "going offline cancels the active request");
+    interrupted.resolve(Response.json({ pubs: [] }));
+    await tick();
+    equal(1, cards().length, "aborted offline response cannot clear cards");
+    connected = true;
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("online"));
+    expectCount(beforeResume, "reconnection respects map-search cooldown");
+    await advance(5000);
+    expectCount(beforeResume + 1, "interrupted map search resumes once");
+    await success([pub]);
+
+    await checkPwa();
     document.body.dataset.testResult="PASS";
-} catch(error) {document.body.dataset.testResult="FAIL "+error.message;}
+} catch (error) {
+    document.body.dataset.testResult = "FAIL " + error.message;
+} finally {
+    await browserFetch("/finish-test");
+}
