@@ -30,7 +30,7 @@ def places_client(
         monkeypatch.setattr(
             main, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(handler))
         )
-        with TestClient(main.app) as client:
+        with TestClient(main.app, base_url="http://localhost") as client:
             yield client
 
     return create_client
@@ -220,10 +220,10 @@ def test_swagger_contract(places_client):
 
     assert [field["name"] for field in schema["parameters"]] == ["lat", "lng", "radius"]
     assert schema["parameters"][2]["schema"]["default"] == 2000
-    assert set(schema["responses"]) == {"200", "422", "502", "503", "504"}
+    assert set(schema["responses"]) == {"200", "422", "429", "502", "503", "504"}
 
 
-def test_uvicorn_access_logging_omits_coordinates(places_client, caplog):
+def test_uvicorn_access_logging_omits_ip_and_coordinates(places_client, caplog):
     logger = logging.getLogger("uvicorn.access")
     with places_client(unexpected_request), caplog.at_level(logging.INFO, logger="uvicorn.access"):
         logger.info(
@@ -236,5 +236,6 @@ def test_uvicorn_access_logging_omits_coordinates(places_client, caplog):
         )
 
     assert f"GET {NEARBY_PATH} HTTP/1.1" in caplog.text
+    assert "127.0.0.1" not in caplog.text
     assert "53.35001" not in caplog.text
     assert "-6.26001" not in caplog.text

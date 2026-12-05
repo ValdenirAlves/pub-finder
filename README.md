@@ -84,7 +84,7 @@ check remain available.
 ## Run locally
 
 ```sh
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --no-proxy-headers
 ```
 
 Open [the homepage](http://127.0.0.1:8000/). The
@@ -136,7 +136,8 @@ Haversine formula. Missing names, addresses, or primary types are returned as
 HTTP 422 without making an upstream request. Temporarily remove the key and
 restart to verify HTTP 503 with a valid query.
 
-The endpoint returns HTTP 502 for provider rejection, connectivity problems, or
+The endpoint returns HTTP 429 with `Retry-After` when local search limits
+are reached. It returns HTTP 502 for provider rejection, connectivity problems, or
 an invalid provider response, HTTP 503 for missing configuration or upstream
 rate limits, and HTTP 504 for timeouts. Manual requests with a configured key
 can consume Google API quota. Automated tests use HTTPX mock transports.
@@ -149,8 +150,9 @@ can consume Google API quota. Automated tests use HTTPX mock transports.
   connects directly to Google to render the map.
 - The app keeps the latest position and search results in page memory. It uses
   no database, local storage or cookies to persist them. Uvicorn access logs
-  omit query strings. Configure any reverse proxy or tracing service to do
-  the same, and use HTTPS outside local loopback development.
+  omit client IP addresses and query strings. Hosting infrastructure can
+  keep its own logs. See the [Privacy Policy](http://127.0.0.1:8000/privacy)
+  when the app is running.
 - Results depend on Google Places coverage and are limited to 20 per search.
   Ordering uses straight-line distance. The app has no opening-hours or
   ratings filters.
@@ -206,6 +208,83 @@ fallback are in place. Offline maps and offline pub discovery are unavailable.
    and clear **Cache Storage** for this origin, then reload online. Clearing
    all site data may also reset site preferences.
 
+## Prepare a Render deployment
+
+Use Render's native Python runtime and the tracked `.python-version` (3.13).
+If setting `PYTHON_VERSION` in Render, use a full supported 3.13 patch version.
+Use these commands for the subsequent deployment:
+
+```sh
+# Build
+uv sync --locked --no-dev
+
+# Start
+uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1 --no-proxy-headers
+```
+
+Render supplies `PORT`. Set the HTTP health check path to `/health`.
+Use HTTPS on the public site so that geolocation and the service worker work.
+See [Render Python versions](https://render.com/docs/python-version),
+[Web Services](https://render.com/docs/web-services) and
+[health checks](https://render.com/docs/health-checks).
+
+| Variable | Production value |
+|---|---|
+| `APP_ENV` | `production` disables Swagger, ReDoc and OpenAPI. |
+| `RATE_LIMIT_ENABLED` | `true` |
+| `RATE_LIMIT_PER_IP_PER_MINUTE` | `12` by default |
+| `RATE_LIMIT_GLOBAL_PER_DAY` | `100` by default |
+| `RATE_LIMIT_GLOBAL_PER_MONTH` | `3000` by default |
+| `TRUSTED_HOSTS` | JSON array of exact public hostnames. Include the host Render uses for its health check, normally the service subdomain or a verified custom domain. |
+| `TRUSTED_PROXY_IPS` | JSON array of verified direct proxy IPs or CIDRs. Keep `[]` until the ingress trust boundary is verified. |
+| `GOOGLE_MAPS_API_KEY` | Browser key restricted to the approved HTTPS origins and Maps JavaScript API. |
+| `GOOGLE_MAPS_MAP_ID` | Production JavaScript Map ID. |
+| `GOOGLE_PLACES_API_KEY` | Server secret restricted to Places API (New) and the outbound IPs Google sees. |
+
+### Proxy and quota limits
+
+Keep Uvicorn's `--no-proxy-headers` flag so the application sees the actual
+socket peer. PubFinder only considers `X-Forwarded-For` from configured
+proxy addresses and picks the first untrusted IP from the right. Leave the
+allowlist empty until the direct Render peer addresses and header behaviour
+are verified for the service, including an incoming spoofed header. The
+public documentation did not establish that trust boundary. With an empty
+allowlist, clients behind a shared proxy share its per-IP bucket. Global
+limits still apply. Render's outbound ranges are for egress to Google.
+
+The limiter reserves an attempt before each Google request, including requests
+that later fail. Per-IP counters use fixed minute windows. Global counters use
+UTC days and calendar months. An exhausted limit returns `429` with
+`Retry-After`. The counters live in one process, reset on restart and are
+independent across workers and instances. Use a single Uvicorn worker and one
+instance for the intended MVP limits. They do not guarantee a financial cap.
+Render Free instances can sleep after 15 minutes without traffic, cold-start
+on the next request, restart and have monthly usage limits. Use them for
+testing or previews. See [Render Free limitations](https://render.com/docs/free).
+
+### Verification before public launch
+
+- Check HTTPS, `/health`, permitted hosts, the map and PWA installation.
+  Confirm `/docs`, `/redoc` and `/openapi.json` return 404 on production.
+- Confirm ingress proxy identities and test that client-supplied forwarding
+  headers cannot change the client bucket. Check the hosting provider's own
+  URL and IP logging separately.
+- Restrict the Places key to the service's verified egress IPs (shared regional
+  ranges or dedicated egress as appropriate). Apply Google API quotas and
+  billing alerts to the Maps and Places usage. Billing alerts notify you
+  about spending. See [Render egress](https://render.com/docs/outbound-ip-addresses),
+  [Google key restrictions](https://developers.google.com/maps/api-security-best-practices)
+  and [Google Maps cost controls](https://developers.google.com/maps/billing-and-pricing/manage-costs).
+- Supply the actual publisher/operator identity and privacy contact, review
+  hosting disclosures, and publish the application's Terms of Use incorporating
+  Google's terms. Keep Google Maps attribution visible on the map and the list.
+  Review attribution for results shown without a map, including logo guidance,
+  any applicable provider credits, and the terms for the billing region.
+  See [Google Places policies and attribution](https://developers.google.com/maps/documentation/places/web-service/policies).
+- To verify a local limit without Google charges, run the mocked rate-limit
+  and browser tests below. Check that the first requests succeed, the next
+  returns `429` with `Retry-After`, and the page retains its results.
+
 ## Run tests
 
 ```sh
@@ -218,3 +297,9 @@ test fixture replaces geolocation, the Maps script and nearby requests.
 ```powershell
 uv run python -m tests.browser_simulation 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 ```
+
+Starlette still accepts the installed HTTPX client for `TestClient` and emits
+a deprecation warning. The app keeps HTTPX for Google Places. Review
+`httpx2` as a development-only TestClient dependency in a separate dependency
+update, and rerun the HTTP and browser suites before changing the lockfile.
+See [Starlette TestClient](https://starlette.dev/testclient/).

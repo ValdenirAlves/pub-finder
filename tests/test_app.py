@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app import main
 from app.core.settings import Settings
 
-client = TestClient(main.app)
+client = TestClient(main.app, base_url="http://localhost")
 
 
 @pytest.fixture(autouse=True)

@@ -35,6 +35,8 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
     let online = navigator.onLine;
     let interruptedSearch = null;
     let failedSearch = null;
+    let cooldownUntil = 0;
+    let retryTimer = null;
     let selectedButton = null;
     const buttons = new Map();
 
@@ -96,22 +98,40 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
 
     retry.disabled = !online;
 
+    function coolingDown() {
+        return performance.now() < cooldownUntil;
+    }
+
+    function updateRetryAvailability() {
+        clearTimeout(retryTimer);
+        const remaining = cooldownUntil - performance.now();
+        retry.disabled = !online || remaining > 0;
+        if (remaining > 0) {
+            retryTimer = setTimeout(updateRetryAvailability, Math.min(Math.ceil(remaining), 2_147_483_647));
+        }
+    }
+
     function clearFeedback() {
         failedSearch = null;
         retry.hidden = true;
         status.textContent = "";
     }
 
-    function showFailure(request, message) {
+    function showFailure(request, message, cooldownMs) {
         failedSearch = request;
         retry.hidden = false;
         status.textContent = message;
+        if (cooldownMs) {
+            cooldownUntil = performance.now() + cooldownMs;
+            cancelMapMovement();
+            updateRetryAvailability();
+        }
     }
 
     function refreshAfterMovement() {
         clearTimeout(scheduledSearch);
         scheduledSearch = null;
-        if (!online || mode !== "location" || pending || !liveCoordinates || !lastSuccessfulLocation
+        if (!online || coolingDown() || mode !== "location" || pending || !liveCoordinates || !lastSuccessfulLocation
             || liveCoordinates.accuracy > maximumLiveAccuracyMeters
             || haversineDistance(lastSuccessfulLocation, liveCoordinates) < minimumMovementMeters) {
             return;
@@ -141,7 +161,7 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
     function refreshMapArea() {
         clearTimeout(areaTimer);
         areaTimer = null;
-        if (!online || !areaCandidate || pending) {
+        if (!online || coolingDown() || !areaCandidate || pending) {
             return;
         }
         const { center, origin, readyAt } = areaCandidate;
@@ -171,6 +191,10 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
             return;
         }
         mode = "area";
+        if (coolingDown()) {
+            failedSearch = { source: "area", coordinates: center, areaOrigin: origin };
+            return;
+        }
         if (failedSearch) {
             clearFeedback();
         }
@@ -191,13 +215,17 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
             abortPending();
         }
         if (wasExploring) {
+            if (coolingDown()) {
+                failedSearch = { source: "recenter" };
+                return;
+            }
             clearFeedback();
             search("recenter");
         }
     }
 
     async function search(source, searchCenter = coordinates, areaOrigin) {
-        if (!searchCenter) {
+        if (!searchCenter || coolingDown()) {
             return;
         }
 
@@ -234,7 +262,7 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
             }
             controller.signal.throwIfAborted();
             if (response.error) {
-                showFailure(request, response.error);
+                showFailure(request, response.error, response.cooldownMs);
                 return;
             }
             const { pubs } = response;
@@ -267,7 +295,7 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
     }
 
     retry.addEventListener("click", () => {
-        if (!failedSearch || pending) {
+        if (!failedSearch || pending || coolingDown()) {
             return;
         }
         const { source, coordinates: failedCenter, areaOrigin } = failedSearch;
@@ -286,7 +314,7 @@ export function createPubDiscovery({ retry, status, count, attribution, list, on
                 return;
             }
             online = value;
-            retry.disabled = !online;
+            updateRetryAvailability();
             if (!online) {
                 if (pending) {
                     interruptedSearch = pending;
