@@ -8,9 +8,9 @@
     <title>PubFinder Ireland</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
-    <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
-    <script type="module" src="{{ url_for('static', path='/home.js') }}"></script>
-    <script type="module" src="{{ url_for('static', path='/pwa.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', path='/styles.css').path }}">
+    <script type="module" src="{{ url_for('static', path='/home.js').path }}"></script>
+    <script type="module" src="{{ url_for('static', path='/pwa.js').path }}"></script>
 </head>
 <body>
     <main>
@@ -53,6 +53,7 @@
                 <ol id="pub-list" class="pub-list"></ol>
             </section>
         </div>
+        <footer class="app-footer"><a class="offline-retry" href="/privacy">Privacy</a></footer>
     </main>
 </body>
 </html>

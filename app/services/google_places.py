@@ -51,9 +51,14 @@ class GooglePlacesService:
         self._client = client
         self._api_key = api_key
 
+    @property
+    def configured(self) -> bool:
+        key = self._api_key.get_secret_value().strip()
+        return bool(key and key.isascii() and key.isprintable())
+
     async def find_nearby(self, search: NearbySearch) -> list[Pub]:
         api_key = self._api_key.get_secret_value().strip()
-        if not api_key or not api_key.isascii() or not api_key.isprintable():
+        if not self.configured:
             raise PlacesUnavailable("Nearby pub search is not configured.")
 
         try:

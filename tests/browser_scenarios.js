@@ -142,6 +142,30 @@ try {
     expectCount(beforeResume + 1, "interrupted map search resumes once");
     await success([pub]);
 
+    pan(54);
+    await advance(5000);
+    latest().resolve(Response.json({ detail: "internal limit" }, {
+        status: 429, headers: { "Retry-After": "120" },
+    }));
+    await tick();
+    const beforeCooldown = requests.length;
+    const retry = get("retry-search");
+    equal(1, cards().length, "rate limit preserves existing results");
+    assert(!retry.hidden && retry.disabled && status().includes("Too many searches"), "rate limit UI");
+    pan(54.01);
+    if (!denied) fix(54.02);
+    retry.click();
+    await advance(119999);
+    assert(retry.disabled, "Retry-After still prevents retry");
+    expectCount(beforeCooldown, "no automatic search during cooldown");
+    await advance(1);
+    assert(!retry.disabled, "Retry enabled after Retry-After");
+    expectCount(beforeCooldown, "expiry does not trigger an automatic retry");
+    retry.click();
+    expectCount(beforeCooldown + 1, "manual retry sends one request");
+    equal("54.01", latest().query.get("lat"), "retry uses latest map area");
+    await success([pub]);
+
     await checkPwa();
     document.body.dataset.testResult="PASS";
 } catch (error) {
